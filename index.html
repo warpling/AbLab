@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Strength</title>
+<meta name="description" content="General Strength workouts with a timer.">
+<meta name="theme-color" content="#F3F0E8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141715" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Strength">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<svg hidden>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M4.5 4.5l15 15m0-15l-15 15" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6 4.2c0-1.1 1.2-1.8 2.200-1.200l12.300 7.700c.9.600.9 2 0 2.600L8.200 21c-1 .6-2.200-.1-2.200-1.200z" fill="currentColor"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M6 3h3.500q1 0 1 1v16q0 1-1 1H6q-1 0-1-1V4q0-1 1-1zm8.500 0H18q1 0 1 1v16q0 1-1 1h-3.500q-1 0-1-1V4q0-1 1-1z" fill="currentColor"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="M4 5.500c0-1 1.100-1.600 2-1.100l10 6.400V5q0-1 1-1h2q1 0 1 1v14q0 1-1 1h-2q-1 0-1-1v-5.800l-10 6.400c-.9.500-2-.1-2-1.100z" fill="currentColor"/></symbol>
+  <symbol id="grow" viewBox="0 0 24 24"><path d="M4 11V4h7M4 4l6.500 6.500M20 13v7h-7m7 0l-6.500-6.500" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="shrink" viewBox="0 0 24 24"><path d="M10.500 3.500v7h-7m7 0L4 4m9.500 16.500v-7h7m-7 0L20 20" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9.500q0-.5.5-.5H7l5-4.500c.4-.3 1 0 1 .500v14c0 .5-.6.800-1 .5L7 15H3.500q-.5 0-.5-.5z" fill="currentColor"/><path d="M16.500 8.500q2.500 3.500 0 7M19 6q4.500 6 0 12" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/></symbol>
+  <symbol id="muted" viewBox="0 0 24 24"><path d="M3 9.500q0-.5.5-.5H7l5-4.500c.4-.3 1 0 1 .500v14c0 .5-.6.800-1 .5L7 15H3.500q-.5 0-.5-.5z" fill="currentColor"/><path d="M16.500 9.500l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/></symbol>
+</svg>
+
+<main id="overview">
+  <header class="card">
+    <button id="sound-toggle" type="button"><svg><use/></svg></button>
+    <p>General Strength</p>
+    <h1></h1>
+    <div class="strip" aria-hidden="true"></div>
+    <p class="totals"><span></span><span></span></p>
+  </header>
+  <ol id="exercises"></ol>
+  <footer><button id="start" type="button"><svg><use href="#play"/></svg>Start</button></footer>
+</main>
+
+<section id="session" aria-label="Workout" hidden>
+  <div class="screen"></div>
+  <div class="screen" inert aria-hidden="true"></div>
+  <button class="stage" type="button" hidden>
+    <span class="picture"></span>
+    <svg><use href="#grow"/></svg>
+    <span class="caption"></span>
+    <span class="bar"></span>
+  </button>
+  <div class="done" hidden>
+    <h2 tabindex="-1">Done</h2>
+    <p></p>
+    <button id="close-done" type="button">Close</button>
+  </div>
+</section>
+
+<template id="screen">
+  <div class="top">
+    <button data-action="end" type="button" aria-label="End workout"><svg><use href="#close"/></svg></button>
+    <span class="position"></span>
+    <span class="total"></span>
+  </div>
+  <div class="strip" aria-hidden="true"></div>
+  <div class="body">
+    <div class="time"><p class="state"></p><p class="count" role="timer"></p></div>
+    <div class="slot"></div>
+    <div class="about"><h2></h2><p class="notes"></p></div>
+    <p class="up-next"><span></span><span></span></p>
+    <div class="controls">
+      <button data-action="back" type="button" aria-label="Back"><svg class="flipped"><use href="#next"/></svg></button>
+      <button data-action="pause" type="button"><svg><use/></svg></button>
+      <button data-action="next" type="button" aria-label="Next"><svg><use href="#next"/></svg></button>
+    </div>
+  </div>
+</template>
+
+<dialog id="confirm-end">
+  <h2>End this workout?</h2>
+  <button value="end" type="button">End workout</button>
+  <button value="keep" type="button" autofocus>Keep going</button>
+</dialog>
+<noscript>This page needs JavaScript.</noscript>
+</body>
+</html>
