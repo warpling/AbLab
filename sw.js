@@ -1,7 +1,7 @@
 // Keeps a copy of the app so it opens without a connection. The network comes first, so updates show at once.
-const CACHE = "strength-1";
+const CACHE = "ablab-1";
 const FILES = [
-  "./", "style.css", "app.js", "orange.js", "clock.js", "cues.js", "manifest.webmanifest",
+  "./", "style.css", "app.js", "workouts.js", "clock.js", "cues.js", "manifest.webmanifest",
   "figure/math.js", "figure/skeleton.js", "figure/motions.js", "figure/shader.js", "figure/figure.js",
   "icon-180.png", "icon-192.png", "icon-512.png",
 ];
@@ -11,7 +11,7 @@ self.addEventListener("install", event => {
 });
 self.addEventListener("activate", event => {
   event.waitUntil(caches.keys()
-    .then(names => Promise.all(names.filter(name => name.startsWith("strength-") && name !== CACHE).map(name => caches.delete(name))))
+    .then(names => Promise.all(names.filter(name => /^(strength|ablab)-/.test(name) && name !== CACHE).map(name => caches.delete(name))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", event => {

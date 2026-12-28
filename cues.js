@@ -1,6 +1,7 @@
 // Synthesized cue sounds and speech.
 const NOTES = {
   tick: [[880, 0, 0.16]],
+  tenLeft: [[523, 0, 0.14], [523, 0.15, 0.14], [523, 0.3, 0.3]],
   halfway: [[988, 0, 0.25], [988, 0.2, 0.4]],
   go: [[1319, 0, 0.8]],
   end: [[988, 0, 0.4], [659, 0.18, 0.8]],
@@ -8,8 +9,26 @@ const NOTES = {
 };
 const VOLUME = 0.8;
 
+// Voices made as jokes or sound effects, and the oldest ones.
+const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|kathy|ralph|eddy|flo\b|grandma|grandpa|reed|rocko|sandy|shelley/i;
+const quality = ({ name, voiceURI, lang }) => {
+  const id = `${name} ${voiceURI}`;
+  return (/premium/i.test(id) ? 50 : /natural|neural/i.test(id) ? 45 : /siri/i.test(id) ? 42 : /enhanced/i.test(id) ? 40 : /google/i.test(id) ? 30 : 0)
+    + (/^(ava|zoe|evan|samantha)\b/i.test(name) ? 3 : 0) + (/^en[-_]us/i.test(lang) ? 2 : 0);
+};
+
+/** The English voices on this device, the most natural first. */
+export const voices = () => {
+  const seen = new Set();
+  return (window.speechSynthesis?.getVoices() ?? [])
+    .filter(v => /^en/i.test(v.lang) && !NOVELTY.test(v.name) && !seen.has(v.voiceURI) && seen.add(v.voiceURI))
+    .sort((a, b) => quality(b) - quality(a) || a.name.localeCompare(b.name));
+};
+
 export class CuePlayer {
   isOn = true;
+  /** The voiceURI to speak with. Without one, or if it's gone, the most natural voice speaks. */
+  voice = null;
   #context; #buffers = {}; #playing; #speech;
 
   /** Call from a tap, or the browser won't allow sound. */
@@ -39,7 +58,9 @@ export class CuePlayer {
     clearTimeout(this.#speech);
     const speak = () => {
       const words = new SpeechSynthesisUtterance(text);
-      words.lang = "en-US";
+      const available = voices(), voice = available.find(v => v.voiceURI === this.voice) ?? available[0];
+      if (voice) words.voice = voice;
+      words.lang = voice?.lang ?? "en-US";
       words.volume = VOLUME;
       speechSynthesis.speak(words);
     };

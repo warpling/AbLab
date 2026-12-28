@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Strength</title>
-<meta name="description" content="General Strength workouts with a timer.">
+<title>AbLab</title>
+<meta name="description" content="Strength workouts with a timer.">
 <meta name="theme-color" content="#F3F0E8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141715" media="(prefers-color-scheme: dark)">
-<meta name="apple-mobile-web-app-title" content="Strength">
+<meta name="apple-mobile-web-app-title" content="AbLab">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -23,14 +23,23 @@
   <symbol id="next" viewBox="0 0 24 24"><path d="M4 5.500c0-1 1.100-1.600 2-1.100l10 6.400V5q0-1 1-1h2q1 0 1 1v14q0 1-1 1h-2q-1 0-1-1v-5.800l-10 6.400c-.9.500-2-.1-2-1.100z" fill="currentColor"/></symbol>
   <symbol id="grow" viewBox="0 0 24 24"><path d="M4 11V4h7M4 4l6.500 6.500M20 13v7h-7m7 0l-6.500-6.500" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="shrink" viewBox="0 0 24 24"><path d="M10.500 3.500v7h-7m7 0L4 4m9.500 16.500v-7h7m-7 0L20 20" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9.500q0-.5.5-.5H7l5-4.500c.4-.3 1 0 1 .500v14c0 .5-.6.800-1 .5L7 15H3.500q-.5 0-.5-.5z" fill="currentColor"/><path d="M16.500 8.500q2.500 3.500 0 7M19 6q4.500 6 0 12" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/></symbol>
-  <symbol id="muted" viewBox="0 0 24 24"><path d="M3 9.500q0-.5.5-.5H7l5-4.500c.4-.3 1 0 1 .500v14c0 .5-.6.800-1 .5L7 15H3.500q-.5 0-.5-.5z" fill="currentColor"/><path d="M16.500 9.500l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M4 13l5.500 5.500L20 6" fill="none" stroke="currentColor" stroke-width="3.600" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="settings" viewBox="0 0 24 24"><path d="M3 7h8m6 0h4M3 17h3m6 0h9" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"/><circle cx="14" cy="7" r="3" fill="none" stroke="currentColor" stroke-width="2.600"/><circle cx="9" cy="17" r="3" fill="none" stroke="currentColor" stroke-width="2.600"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
-<main id="overview">
+<main id="home">
+  <h1>AbLab</h1>
+  <button class="open-settings" type="button" aria-label="Settings"><svg><use href="#settings"/></svg></button>
+  <i></i><i></i><i></i><i></i>
+</main>
+
+<main id="overview" hidden>
   <header class="card">
-    <button id="sound-toggle" type="button"><svg><use/></svg></button>
-    <p>General Strength</p>
+    <div class="bar-buttons">
+      <button id="to-home" type="button" aria-label="All workouts"><svg><use href="#left"/></svg></button>
+      <button class="open-settings" type="button" aria-label="Settings"><svg><use href="#settings"/></svg></button>
+    </div>
     <h1></h1>
     <div class="strip" aria-hidden="true"></div>
     <p class="totals"><span></span><span></span></p>
@@ -65,7 +74,7 @@
   <div class="body">
     <div class="time"><p class="state"></p><p class="count" role="timer"></p></div>
     <div class="slot"></div>
-    <div class="about"><h2></h2><p class="notes"></p></div>
+    <div class="about"><h2></h2><p class="notes"></p><p class="when-done">Tap the check mark when you finish.</p></div>
     <p class="up-next"><span></span><span></span></p>
     <div class="controls">
       <button data-action="back" type="button" aria-label="Back"><svg class="flipped"><use href="#next"/></svg></button>
@@ -79,6 +88,16 @@
   <h2>End this workout?</h2>
   <button value="end" type="button">End workout</button>
   <button value="keep" type="button" autofocus>Keep going</button>
+</dialog>
+<dialog id="settings-sheet" aria-labelledby="settings-title">
+  <h2 id="settings-title">Settings</h2>
+  <label>Sound<input id="set-sound" type="checkbox" role="switch"></label>
+  <label>Read instructions aloud<input id="set-instructions" type="checkbox" role="switch"></label>
+  <label>Voice<select id="set-voice"></select></label>
+  <label>Break between exercises<select id="set-break">
+    <option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option>
+  </select></label>
+  <button value="close" type="button">Done</button>
 </dialog>
 <noscript>This page needs JavaScript.</noscript>
 </body>

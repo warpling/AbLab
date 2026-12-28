@@ -1,6 +1,6 @@
-# Strength
+# AbLab
 
-A timer for the Orange general strength set. It runs in the browser, works offline once opened, and can be added to a phone's Home Screen.
+A timer for strength workouts. It runs in the browser, works offline once opened, and can be added to a phone's Home Screen.
 
 **Live page:** https://warpling.github.io/strength/
 
@@ -13,9 +13,9 @@ Every change saved to the `main` branch goes live by itself, usually within a co
 
 If a change breaks the page, undo that commit and it goes back to how it was.
 
-## Edit the workout
+## Edit the workouts
 
-The exercises are in [`orange.js`](orange.js), in the order they run:
+They are in [`workouts.js`](workouts.js), with the exercises in the order they run:
 
 ```js
 { name: "Flutter Kicks", seconds: 60, motion: "flutter-kicks",
@@ -23,8 +23,12 @@ The exercises are in [`orange.js`](orange.js), in the order they run:
 ```
 
 - `seconds`: how long it lasts. The bars and the total time follow from it.
+- `goal`: use this instead of `seconds` for an exercise without a time, such as `goal: "20 reps"`. The timer waits until you press the check mark.
 - `switchesSides: true`: says "Switch sides" halfway.
 - `motion`: which figure to show. Leave it out if there isn't one. The names are at the bottom of `figure/motions.js`.
+- `added` and `source`: instructions that aren't on the original sheet, shown in [brackets], and where they come from.
+
+To add a workout, copy a whole block that starts with `id:` and change its `id`, `name`, `color` and exercises. `rounds: 2` repeats the whole list. Pick a light or medium color, because the text on it is black.
 
 Keep the quotes, commas and brackets as they are, or the page won't load.
 
@@ -42,10 +46,10 @@ Then open http://localhost:8765. Opening `index.html` directly doesn't work, bec
 
 | File | What it does |
 | --- | --- |
-| `orange.js` | The workout |
+| `workouts.js` | The workouts |
 | `style.css` | Colors, type and layout, including dark mode and landscape |
 | `index.html` | The page's structure and icons |
-| `app.js` | The list, the workout screen and its transitions |
+| `app.js` | The home screen, settings, lists, workout screen and transitions |
 | `clock.js` | The timer |
 | `cues.js` | Beeps and spoken cues |
 | `figure/motions.js` | How the figure moves in each exercise |

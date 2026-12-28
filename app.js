@@ -1,8 +1,8 @@
-import { orange } from "./orange.js";
+import { workouts } from "./workouts.js";
 import { motions } from "./figure/motions.js";
 import { Figure } from "./figure/figure.js";
 import { SessionClock, clockText } from "./clock.js";
-import { CuePlayer } from "./cues.js";
+import { CuePlayer, voices } from "./cues.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const setText = (element, text) => { if (element.textContent !== text) element.textContent = text; };
@@ -13,16 +13,93 @@ const figure = new Figure();
 const cues = new CuePlayer();
 const motionFor = exercise => figure.isSupported ? motions[exercise.motion] : undefined;
 
+const amountOf = exercise => exercise.seconds ? clockText(exercise.seconds) : exercise.goal;
+const notesOf = ({ notes, added }) => added ? `${notes} [${added}]` : notes;
+
 const fillStrip = (strip, exercises) => strip.replaceChildren(...exercises.map(exercise => {
   const block = document.createElement("i");
-  block.style.setProperty("--seconds", exercise.seconds);
+  block.style.setProperty("--seconds", exercise.seconds ?? 60);
   return block;
 }));
 
-// The set
+// Settings
 
-const { exercises } = orange;
-const rows = [];
+const settings = { sound: true, instructions: true, voice: "", rest: 5 };
+try { Object.assign(settings, JSON.parse(localStorage.getItem("settings"))); } catch { /* Private browsing. */ }
+const saveSettings = () => {
+  cues.isOn = settings.sound;
+  cues.voice = settings.voice;
+  try { localStorage.setItem("settings", JSON.stringify(settings)); } catch { /* Private browsing. */ }
+};
+saveSettings();
+
+const sheet = $("#settings-sheet"), voicePicker = $("#set-voice");
+const listVoices = () => {
+  const found = voices();
+  voicePicker.replaceChildren(new Option("Best available", ""), ...found.map(v => new Option(v.name, v.voiceURI)));
+  voicePicker.value = found.some(v => v.voiceURI === settings.voice) ? settings.voice : "";
+};
+// Some browsers only know their voices a moment after the page has loaded.
+window.speechSynthesis?.addEventListener?.("voiceschanged", listVoices);
+listVoices();
+for (const button of document.querySelectorAll(".open-settings")) button.addEventListener("click", () => {
+  listVoices();
+  $("#set-sound").checked = settings.sound;
+  $("#set-instructions").checked = settings.instructions;
+  $("#set-break").value = settings.rest;
+  sheet.showModal();
+});
+sheet.addEventListener("change", () => {
+  const isNewVoice = voicePicker.value !== settings.voice;
+  Object.assign(settings, {
+    sound: $("#set-sound").checked, instructions: $("#set-instructions").checked, voice: voicePicker.value, rest: Number($("#set-break").value),
+  });
+  saveSettings();
+  cues.hush();
+  if (isNewVoice) cues.say("First, Flutter Kicks. Small, alternating kicks.");
+});
+sheet.addEventListener("click", event => { if (event.target === sheet || event.target.value === "close") sheet.close(); });
+sheet.addEventListener("close", () => cues.hush());
+
+// The home screen: a block per workout
+
+const home = $("#home"), overview = $("#overview");
+const lengthOf = ({ exercises, rounds = 1 }) =>
+  `${clockText(exercises.reduce((sum, e) => sum + (e.seconds ?? 0), 0) * rounds)}${exercises.some(e => !e.seconds) ? "+" : ""}`;
+
+// Three have a place in the composition. Any more go in full-width blocks below it.
+const PLACES = ["first", "second", "third"];
+workouts.forEach((workout, i) => {
+  const block = document.createElement("a");
+  block.href = `#${workout.id}`;
+  if (PLACES[i]) block.style.gridArea = PLACES[i]; else block.style.gridColumn = "1 / -1";
+  block.style.background = workout.color;
+  block.innerHTML = "<strong></strong><span></span>";
+  block.firstElementChild.textContent = workout.name;
+  block.lastElementChild.textContent = lengthOf(workout);
+  workout.block = block;
+  $("i", home).before(block);
+});
+
+/** Changes the page while the workout's block turns into its card, or back. */
+const morph = async (workout, change) => {
+  const card = $(".card");
+  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) { change(); return; }
+  const mark = (block, title, isOn) => {
+    block.style.viewTransitionName = isOn ? "card" : "";
+    title.style.viewTransitionName = isOn ? "title" : "";
+  };
+  const ends = [[workout.block, workout.block.firstElementChild], [card, $("h1", card)]];
+  const [from, to] = overview.hidden ? ends : ends.reverse();
+  mark(...from, true);
+  const transition = document.startViewTransition(() => { mark(...from, false); change(); mark(...to, true); });
+  await transition.finished.catch(() => {});
+  mark(...to, false);
+};
+
+// The list of exercises in one workout
+
+let workout = null, rows = [];
 
 const showInList = () => {
   const open = rows.find(row => row.item.classList.contains("open"));
@@ -41,12 +118,18 @@ const makeRow = (exercise, index) => {
     <div class="details"><div>
       <span class="picture"></span>
       <p class="notes"></p>
+      <p class="source" hidden>[ ] isn't on the original sheet. From <a target="_blank" rel="noopener"></a></p>
       <button class="from-here" type="button"><svg><use href="#play"/></svg>Start from here</button>
     </div></div>`;
   const [name, time] = item.querySelectorAll(".row span"), picture = $(".picture", item);
   name.textContent = exercise.name;
-  time.textContent = clockText(exercise.seconds);
-  $(".notes", item).textContent = exercise.notes;
+  time.textContent = amountOf(exercise);
+  $(".notes", item).textContent = notesOf(exercise);
+  if (exercise.source) {
+    const link = $(".source a", item);
+    [link.textContent, link.href] = exercise.source;
+    $(".source", item).hidden = false;
+  }
   const motion = motionFor(exercise);
   if (motion) picture.classList.toggle("standing", motion.isStanding); else picture.hidden = true;
   $(".row", item).addEventListener("click", () => {
@@ -57,30 +140,43 @@ const makeRow = (exercise, index) => {
     }
     showInList();
   });
-  $(".from-here", item).addEventListener("click", event => startSession(exercises.slice(index), event.currentTarget));
+  $(".from-here", item).addEventListener("click", event => startSession(index, event.currentTarget));
   rows.push({ item, exercise, picture });
   return item;
 };
 
-$(".card h1").textContent = orange.name;
-fillStrip($(".card .strip"), exercises);
-$(".totals").firstElementChild.textContent = clockText(exercises.reduce((sum, e) => sum + e.seconds, 0));
-$(".totals").lastElementChild.textContent = count(exercises.length);
-$("#exercises").append(...exercises.map(makeRow));
-$("#start").addEventListener("click", event => startSession(exercises, event.currentTarget));
-
-const soundToggle = $("#sound-toggle");
-const setSound = isOn => {
-  cues.isOn = isOn;
-  setIcon(soundToggle, isOn ? "sound" : "muted");
-  soundToggle.setAttribute("aria-label", isOn ? "Turn sound off" : "Turn sound on");
+const showWorkout = chosen => {
+  home.hidden = Boolean(chosen);
+  overview.hidden = !chosen;
+  document.title = chosen ? `${chosen.name} | AbLab` : "AbLab";
+  scrollTo(0, 0);
+  if (chosen && chosen !== workout) {
+    const { exercises, rounds = 1 } = chosen;
+    workout = chosen;
+    rows = [];
+    document.body.style.setProperty("--color", chosen.color);
+    setText($(".card h1"), chosen.name);
+    fillStrip($(".card .strip"), exercises);
+    setText($(".totals").firstElementChild, lengthOf(chosen));
+    setText($(".totals").lastElementChild, count(exercises.length) + (rounds > 1 ? ` x ${rounds} rounds` : ""));
+    $("#exercises").replaceChildren(...exercises.map(makeRow));
+  }
+  if (chosen) showInList(); else figure.isPlaying = false;
 };
-const remembered = key => { try { return localStorage.getItem(key); } catch { return null; } };
-setSound(remembered("sound") !== "off");
-soundToggle.addEventListener("click", () => {
-  setSound(!cues.isOn);
-  try { localStorage.setItem("sound", cues.isOn ? "on" : "off"); } catch { /* Private browsing. */ }
+
+const workoutInAddress = () => workouts.find(({ id }) => `#${id}` === location.hash);
+addEventListener("popstate", event => {
+  if (clock) return;
+  const chosen = workoutInAddress(), change = () => showWorkout(chosen);
+  if (event.hasUAVisualTransition || Boolean(chosen) === home.hidden) change(); else morph(chosen ?? workout, change);
 });
+$("#to-home").addEventListener("click", () => { if (history.state?.fromHome) history.back(); else location.hash = ""; });
+for (const { block, id } of workouts) block.addEventListener("click", event => {
+  event.preventDefault();
+  history.pushState({ fromHome: true }, "", `#${id}`);
+  dispatchEvent(new PopStateEvent("popstate"));
+});
+$("#start").addEventListener("click", event => startSession(0, event.currentTarget));
 
 // The workout
 
@@ -110,10 +206,12 @@ const reveal = isOpening => {
   }).finished;
 };
 
-function startSession(list, button) {
+function startSession(first, button) {
   if (clock) return;
+  const { exercises, rounds = 1 } = workout;
+  const list = Array.from({ length: rounds }, (_, i) => exercises.map(exercise => ({ ...exercise, round: i + 1 }))).flat().slice(first);
   origin = button;
-  clock = new SessionClock(list);
+  clock = new SessionClock(list, { rest: settings.rest });
   isPaused = isEnlarged = false;
   shown = null;
   lastTick = Date.now();
@@ -161,22 +259,30 @@ function tick() {
   lastTick = now;
   const passed = clock.advance(seconds);
   // After a long gap, only say where the workout is now.
-  if (seconds > 2) passed.splice(0, passed.length, ...passed.filter(cue => cue.type !== "tick").slice(-1));
+  if (seconds > 2) passed.splice(0, passed.length, ...passed.filter(cue => cue.type !== "tick" && cue.type !== "tenLeft").slice(-1));
   for (const cue of passed) perform(cue);
 }
+
+/** In a second round the instructions are already familiar. */
+const introduce = (exercise, isFirst) => {
+  const { name, goal, seconds, round } = exercise;
+  const intro = `${isFirst ? "First" : "Next"}, ${name}${seconds ? "" : `, ${goal}`}.`;
+  return settings.instructions && round === 1 ? `${intro} ${notesOf(exercise).replace(/[[\]]/g, "")}` : intro;
+};
 
 function perform(cue, isFirst = false) {
   switch (cue.type) {
     case "began":
       if (cue.segment.kind === "ready") {
         if (!isFirst) { cues.play("end"); buzz(200); }
-        cues.say(`${isFirst ? "First" : "Next"}, ${cue.segment.exercise.name}`, isFirst ? 0 : 0.6);
+        cues.say(introduce(cue.segment.exercise, isFirst), isFirst ? 0 : 0.6);
       } else {
         cues.play("go");
         buzz(200);
       }
       break;
     case "tick": cues.play("tick"); break;
+    case "tenLeft": cues.play("tenLeft"); buzz(80); break;
     case "halfway":
       cues.play("halfway");
       buzz([80, 80, 80]);
@@ -210,7 +316,10 @@ const jump = move => {
 const actions = {
   back: () => jump(() => clock.skipBack()),
   next: () => jump(() => clock.skipForward()),
-  pause: () => setPaused(!isPaused),
+  pause: () => {
+    const { kind, exercise } = clock.current;
+    if (!isPaused && kind === "work" && !exercise.seconds) actions.next(); else setPaused(!isPaused);
+  },
   end: () => { setPaused(true); confirmEnd.showModal(); },
 };
 session.addEventListener("click", event => {
@@ -235,16 +344,18 @@ addEventListener("keydown", event => {
 
 /** Puts everything that changes only with the exercise in place. */
 function showSegment(segment) {
-  const { exercise, kind, number } = segment, isWorking = kind === "work", motion = motionFor(exercise);
+  const { exercise, kind, number } = segment, isWorking = kind === "work", motion = motionFor(exercise), rounds = workout.rounds ?? 1;
+  const position = `${number + 1} of ${clock.exercises.length}${rounds > 1 ? `, round ${exercise.round}` : ""}`;
   screens.forEach((screen, i) => {
-    screen.element.className = `screen ${isWorking === (i === 0) ? "light" : "dark"}`;
-    screen.body.className = `body${isWorking ? " working" : ""}${motion ? " with-figure" : ""}${motion?.isStanding ? " standing" : ""}`;
-    setText(screen.position, `${number + 1} of ${screen.strip.children.length}`);
+    // Breaks are pale from top to bottom, so they can't be mistaken for work.
+    screen.element.className = `screen ${isWorking ? ["light", "dark"][i] : ["rest", "rest passed"][i]}`;
+    screen.body.className = `body${exercise.seconds ? "" : " untimed"}${isWorking ? " working" : ""}${motion ? " with-figure" : ""}${motion?.isStanding ? " standing" : ""}`;
+    setText(screen.position, position);
     setText(screen.name, exercise.name);
-    setText(screen.notes, exercise.notes);
+    setText(screen.notes, notesOf(exercise));
     const next = clock.next;
     setText(screen.next.firstElementChild, next ? `Next: ${next.name}` : "Last one");
-    setText(screen.next.lastElementChild, next ? clockText(next.seconds) : "");
+    setText(screen.next.lastElementChild, next ? amountOf(next) : "");
     [...screen.strip.children].forEach((block, j) => block.style.setProperty("--done", j < number ? 1 : 0));
   });
   shown = segment;
@@ -257,9 +368,23 @@ function showSegment(segment) {
 /** Sizes the name to its line and puts the picture in its slot, or over the whole screen. */
 function layOut(isAnimated) {
   if (!shown) return;
-  for (const { name } of screens) {
-    name.style.setProperty("--fit", 1);
-    if (name.scrollWidth > name.clientWidth) name.style.setProperty("--fit", Math.max(0.5, name.clientWidth / name.scrollWidth - 0.005));
+  const bump = (a, b) => {
+    const p = a.getBoundingClientRect(), q = b.getBoundingClientRect();
+    return q.height > 0 && p.left < q.right && q.left < p.right && p.top < q.bottom - 1 && q.top < p.bottom - 1;
+  };
+  for (const { name, body, count } of screens) {
+    count.style.setProperty("--shrink", 1);
+    if (count.scrollWidth > count.clientWidth) count.style.setProperty("--shrink", Math.max(0.2, count.clientWidth / count.scrollWidth - 0.005));
+    // The name is as large as fits on two lines without pushing anything out.
+    const about = name.parentElement, fits = size => {
+      name.style.setProperty("--size", `${size}px`);
+      return name.getBoundingClientRect().height < size * 1.1 * 2.5 && name.scrollWidth <= name.clientWidth
+        && body.scrollHeight <= body.clientHeight + 1 && [...body.children].every(part => part === about || !bump(about, part));
+    };
+    body.classList.remove("tight");
+    let size = 52;
+    while (size > 25 && !fits(size)) size -= 3;
+    if (!fits(size)) body.classList.add("tight");
   }
   const motion = motionFor(shown.exercise);
   stage.hidden = !motion;
@@ -301,7 +426,8 @@ function render() {
   figure.isPlaying = !isPaused && Boolean(motionFor(segment.exercise));
 
   const { fraction } = clock, isWorking = segment.kind === "work";
-  const time = clockText(Math.ceil(clock.remaining)), total = clockText(Math.ceil(clock.totalRemaining));
+  const isUntimed = !segment.exercise.seconds, waits = isWorking && isUntimed;
+  const time = waits ? segment.exercise.goal : clockText(Math.ceil(clock.remaining)), total = clockText(Math.ceil(clock.totalRemaining));
   const side = segment.exercise.switchesSides ? (fraction < 0.5 ? "First side" : "Second side") : "Go";
   const state = isPaused ? "Paused" : isWorking ? side : "Get ready";
   session.style.setProperty("--fraction", fraction);
@@ -311,10 +437,10 @@ function render() {
     setText(screen.state, state);
     screen.body.classList.toggle("paused", isPaused);
     if (isWorking) screen.strip.children[segment.number].style.setProperty("--done", fraction);
-    if (screen.pause.dataset.paused !== String(isPaused)) {
-      screen.pause.dataset.paused = String(isPaused);
-      screen.pause.setAttribute("aria-label", isPaused ? "Resume" : "Pause");
-      setIcon(screen.pause, isPaused ? "play" : "pause");
+    const [label, icon] = isPaused ? ["Resume", "play"] : waits ? ["Done", "check"] : ["Pause", "pause"];
+    if (screen.pause.getAttribute("aria-label") !== label) {
+      screen.pause.setAttribute("aria-label", label);
+      setIcon(screen.pause, icon);
     }
   }
   // Only now is all the text in place.
@@ -342,3 +468,5 @@ document.addEventListener("visibilitychange", () => {
 });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+showWorkout(workoutInAddress());

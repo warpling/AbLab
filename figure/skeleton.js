@@ -70,14 +70,14 @@ const torso = (pelvis, waist, chest, neck, hips, middle, ribs, head) => {
   const bar = (center, half, r) => capsule(add(center, half), r, sub(center, half), r);
   const skull = plus(neck, ribs[1], 0.06, head[1], 0.15, head[2], 0.008);
   return [
-    bar(pelvis, mul(hips[0], 0.066), 0.098),
-    bar(plus(pelvis, hips[2], -0.04, hips[1], -0.03), mul(hips[0], 0.066), 0.086),
-    bar(waist, mul(middle[0], 0.05), 0.078),
-    bar(chest, mul(ribs[0], 0.066), 0.098),
-    bar(plus(chest, ribs[1], 0.08, ribs[2], 0.005), mul(ribs[0], 0.086), 0.084),
-    bar(plus(neck, ribs[1], -0.05), mul(ribs[0], 0.11), 0.052),
-    capsule(plus(neck, ribs[1], -0.03), 0.052, plus(neck, ribs[1], 0.06, head[1], 0.06), 0.039),
-    capsule(plus(skull, head[1], 0.035, head[2], -0.008), 0.094, plus(skull, head[1], -0.06, head[2], 0.014), 0.066),
+    bar(pelvis, mul(hips[0], 0.075), 0.098),
+    bar(plus(pelvis, hips[2], -0.045, hips[1], -0.03), mul(hips[0], 0.066), 0.088),
+    bar(waist, mul(middle[0], 0.046), 0.07),
+    bar(plus(chest, ribs[1], -0.02), mul(ribs[0], 0.056), 0.09),
+    bar(plus(chest, ribs[1], 0.05, ribs[2], 0.042), mul(ribs[0], 0.064), 0.074),
+    bar(plus(neck, ribs[1], -0.055), mul(ribs[0], 0.105), 0.05),
+    capsule(plus(neck, ribs[1], -0.03), 0.05, plus(neck, ribs[1], 0.05, head[1], 0.02), 0.042),
+    capsule(plus(skull, head[1], 0.035, head[2], -0.006), 0.081, plus(skull, head[1], -0.045, head[2], 0.012), 0.062),
   ];
 };
 
@@ -230,6 +230,9 @@ export const glowsOf = (s, muscles) => muscles.flatMap(muscle => {
     case "shoulders": return arms.map(l => patch(l.root, mixV(l.root, l.middle, 0.3), 0.105, -1));
     case "triceps": return arms.map((l, i) =>
       patch(plus(mixV(l.root, l.middle, 0.35), l.bend, 0.045), plus(mixV(l.root, l.middle, 0.8), l.bend, 0.04), 0.075, i + 1));
+    case "lowerBack": return [patch(plus(pelvis, h[2], -0.1, h[1], 0.08), plus(waist, c[2], -0.09, c[1], 0.05), 0.12, 0)];
+    case "hips": return legs.map(l =>
+      patch(plus(l.root, h[2], 0.08, h[1], 0.03), plus(mixV(l.root, l.middle, 0.25), l.bend, 0.08), 0.1, -1));
     case "glutes": return [1, -1].map(side =>
       patch(plus(pelvis, h[2], -0.12, h[1], -0.03, h[0], side * 0.05), plus(pelvis, h[2], -0.08, h[1], -0.04, h[0], side * 0.13), 0.13, -1));
     case "hamstrings":

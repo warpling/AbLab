@@ -1,15 +1,18 @@
 /**
  * The workout as a timeline. Knows nothing about real time, sound or the page.
- * Cues are { type: "began", segment }, { type: "tick", count, kind }, { type: "halfway", switchSides } and { type: "finished" }.
+ * An exercise without seconds has no end: it waits for skipForward.
+ * Cues are { type: "began", segment }, { type: "tick", count, kind }, { type: "halfway", switchSides },
+ * { type: "tenLeft" } and { type: "finished" }.
  */
 export class SessionClock {
   index = 0;
   elapsed = 0;
 
   constructor(exercises, { leadIn = 5, rest = 5 } = {}) {
+    this.exercises = exercises;
     this.segments = exercises.flatMap((exercise, number) => {
       const pause = number === 0 ? leadIn : rest;
-      const work = { kind: "work", exercise, number, duration: exercise.seconds };
+      const work = { kind: "work", exercise, number, duration: exercise.seconds ?? Infinity };
       return pause > 0 ? [{ kind: "ready", exercise, number, duration: pause }, work] : [work];
     });
   }
@@ -19,7 +22,8 @@ export class SessionClock {
   get remaining() { return Math.max(0, (this.current?.duration ?? 0) - this.elapsed); }
   get fraction() { return this.current ? this.elapsed / this.current.duration : 1; }
   get totalRemaining() {
-    return this.remaining + this.segments.slice(this.index + 1).reduce((sum, s) => sum + s.duration, 0);
+    return [this.remaining, ...this.segments.slice(this.index + 1).map(s => s.duration)]
+      .reduce((sum, seconds) => sum + (Number.isFinite(seconds) ? seconds : 0), 0);
   }
   get next() { return this.segments.slice(this.index + 1).find(s => s.number !== this.current?.number)?.exercise; }
 
@@ -33,6 +37,8 @@ export class SessionClock {
       if (segment.kind === "work" && passed(segment.duration / 2)) {
         cues.push({ type: "halfway", switchSides: Boolean(segment.exercise.switchesSides) });
       }
+      // Too close to the halfway mark in shorter ones.
+      if (segment.kind === "work" && segment.duration > 25 && passed(segment.duration - 10)) cues.push({ type: "tenLeft" });
       for (const count of [3, 2, 1]) {
         if (passed(segment.duration - count)) cues.push({ type: "tick", count, kind: segment.kind });
       }

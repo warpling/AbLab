@@ -23,7 +23,7 @@ uniform vec4 glows[16];
 in vec2 ndc;
 out vec4 fragment;
 
-const vec3 cloth = vec3(0.04, 0.04, 0.043), panel = vec3(1.0, 0.31, 0.07), stitch = vec3(0.2);
+const vec3 linen = vec3(0.86, 0.765, 0.645), panel = vec3(0.93, 0.20, 0.03), stitch = vec3(0.26, 0.2, 0.15), tape = vec3(0.92, 0.9, 0.86);
 const int torsoCount = 7, headIndex = 7, limbStart = 8, limbSize = 5, boundStart = 28;
 
 float saturate(float x) { return clamp(x, 0.0, 1.0); }
@@ -54,10 +54,21 @@ float smin(float a, float b, float k) {
     return min(a, b) - h * h * k * 0.25;
 }
 
+// Linen from the hips to the top of the neck.
 float torso(vec3 p) {
     float d = capsule(p, 0).x;
     for (int i = 1; i < torsoCount; i++) d = smin(d, capsule(p, i).x, 0.1);
-    return smin(d, roundCone(p, headIndex), 0.045);
+    return d;
+}
+
+// The steel cap that closes the neck, and the steel head on it.
+float crown(vec3 p) {
+    vec4 a = parts[(torsoCount - 1) * 2], b = parts[(torsoCount - 1) * 2 + 1];
+    vec3 axis = normalize(b.xyz - a.xyz), q = p - b.xyz - axis * 0.012;
+    float along = dot(q, axis);
+    vec2 edge = vec2(length(q - axis * along) - 0.044, abs(along) - 0.014);
+    float cap = min(max(edge.x, edge.y), 0.0) + length(max(edge, 0.0)) - 0.003;
+    return min(cap, roundCone(p, headIndex));
 }
 
 // x = whole limb, y = root segment only, z = position along the root segment
@@ -76,7 +87,8 @@ vec3 limb(vec3 p, int index) {
     vec2 lower = capsule(p, c + 3);
     float swell = lower.y * (1.0 - lower.y);
     lower.x -= extra.x * 16.0 * swell * swell;
-    d = smin(min(d, lower.x), capsule(p, c + 4).x, 0.045);
+    // The hand or foot is a separate steel piece, so it only just blends in.
+    d = smin(min(d, lower.x), capsule(p, c + 4).x, 0.012);
     return vec3(d, root);
 }
 
@@ -84,7 +96,7 @@ vec3 limb(vec3 p, int index) {
 // Groups further away than the limit only report the distance to their bounds.
 float body(vec3 p, float limit) {
     float d = capsule(p, boundStart).x;
-    if (d < limit) d = torso(p);
+    if (d < limit) d = min(torso(p), crown(p));
     for (int i = 0; i < 4; i++) {
         float b = capsule(p, boundStart + 1 + i).x;
         if (b > d + 0.1) continue;
@@ -103,6 +115,31 @@ vec3 normalAt(vec3 p) {
     const vec2 e = vec2(1.0, -1.0) * 0.0015;
     return normalize(e.xyy * field(p + e.xyy, 0.1) + e.yyx * field(p + e.yyx, 0.1) +
                      e.yxy * field(p + e.yxy, 0.1) + e.xxx * field(p + e.xxx, 0.1));
+}
+
+// Which steel piece this is: 0 none, 1 the cap or head, 2-5 a hand or foot.
+int steelAt(vec3 p) {
+    float d = body(p, 0.1) + 0.0025;
+    if (crown(p) < d) return 1;
+    for (int i = 0; i < 4; i++) if (capsule(p, limbStart + i * limbSize + 4).x < d) return i + 2;
+    return 0;
+}
+
+// A dim studio with one large soft lamp, as steel would reflect it.
+float studio(vec3 r, vec3 key) {
+    float lamp = smoothstep(0.35, 0.95, dot(r, key));
+    return 0.10 + 0.22 * smoothstep(-0.3, 0.9, r.y) + 0.95 * lamp * lamp + 0.16 * smoothstep(0.75, 0.0, abs(r.y + 0.1));
+}
+
+// Brushing runs around the piece, which stretches reflections along it.
+vec3 steel(vec3 p, vec3 n, vec3 rd, vec3 key, int piece, float pixel) {
+    int i = piece == 1 ? torsoCount - 1 : limbStart + (piece - 2) * limbSize + 4;
+    vec3 axis = normalize(parts[i * 2 + 1].xyz - parts[i * 2].xyz);
+    float along = dot(p - parts[i * 2].xyz, axis), light = 0.0;
+    for (int k = -2; k <= 2; k++) light += studio(reflect(rd, normalize(n + axis * float(k) * 0.16)), key) * 0.2;
+    float at = along / 0.0016, cell = floor(at);
+    float scratch = mix(fract(sin(cell * 91.7) * 4375.5), fract(sin((cell + 1.0) * 91.7) * 4375.5), at - cell) - 0.5;
+    return vec3(0.80, 0.82, 0.84) * light * (1.0 + scratch * 0.3 * (1.0 - smoothstep(0.0012, 0.004, pixel)));
 }
 
 // Stitched seams like those on a tailor's form. 1 on a line, 0 elsewhere.
@@ -128,8 +165,6 @@ float seams(vec3 p, float width) {
         float top = dot(c, chest[2]);
         float gap = 0.05 + 0.35 * abs(below) * smoothstep(0.0, 0.1, abs(below));
         if (top < 0.2) line = min(line, min(abs(side), abs(abs(side) - min(gap, 0.095))));
-        line = min(line, abs(below));
-        line = min(line, abs(top - 0.2));
     }
     return 1.0 - smoothstep(width * 0.5, width * 1.5, line);
 }
@@ -154,11 +189,12 @@ vec3 shade(vec3 p, vec3 rd, vec3 key, float pixel) {
     }
     shadow = smoothstep(0.0, 1.0, saturate(shadow));
 
-    vec3 albedo = cloth;
+    int piece = 0;
+    vec3 albedo = linen;
     float glow = 0.0, strongest = 0.0, ribs = 0.0;
     if (ballAt(p) < body(p, 0.1)) {
-        albedo = vec3(0.42, 0.415, 0.40);
-    } else {
+        albedo = vec3(0.17, 0.165, 0.16);
+    } else if ((piece = steelAt(p)) == 0) {
         float total = body(p, 0.1);
         for (int i = 0; i < int(forward.w); i++) {
             vec4 ga = glows[i * 2], gb = glows[i * 2 + 1];
@@ -182,7 +218,12 @@ vec3 shade(vec3 p, vec3 rd, vec3 key, float pixel) {
         // Bright and ribbed, so worked muscles stand out by brightness and texture as well as color.
         albedo = mix(albedo, panel * mix(1.0, 0.12, ribs), glow);
         float facing = smoothstep(0.12, 0.4, dot(n, -rd));
-        albedo = mix(albedo, stitch, 0.55 * facing * seams(p, pixel));
+        albedo = mix(albedo, stitch, 0.6 * facing * seams(p, pixel));
+        // The white tape that marks the waist.
+        if (torso(p) < total + 0.002) {
+            float band = 1.0 - smoothstep(0.009, 0.009 + pixel, abs(dot(p - waist[0], waist[2])));
+            albedo = mix(albedo, tape, band * 0.9);
+        }
     }
 
     // Cloth scatters light: a broad soft falloff, no highlight and no bright rim.
@@ -190,14 +231,16 @@ vec3 shade(vec3 p, vec3 rd, vec3 key, float pixel) {
     float sky = 0.5 + 0.5 * n.y;
     vec3 light = vec3(1.0, 0.97, 0.93) * wrap * mix(0.45, 1.0, shadow) * 0.72
                  + mix(vec3(0.30, 0.28, 0.26), vec3(0.42, 0.42, 0.42), sky) * ao;
-    vec3 color = albedo * light * mix(0.8, 1.0, ao);
-    // The nap of the cloth catches a little light at the edges, which keeps black limbs apart.
-    color += pow(1.0 - saturate(dot(n, -rd)), 2.0) * (0.25 + 0.75 * sky) * mix(0.5, 1.0, shadow) * 0.15 * ao;
+    vec3 color = piece > 0
+        ? steel(p, n, rd, key, piece, pixel) * mix(0.45, 1.0, ao) * mix(0.6, 1.0, shadow)
+        : albedo * light * mix(0.7, 1.0, ao);
+    // The nap of the cloth catches a little light at the edges.
+    if (piece == 0) color += pow(1.0 - saturate(dot(n, -rd)), 3.0) * (0.25 + 0.75 * sky) * mix(0.5, 1.0, shadow) * 0.06 * ao;
     return pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2));
 }
 
 void main() {
-    const vec3 background = vec3(236.0, 237.0, 231.0) / 255.0;
+    const vec3 background = vec3(47.0, 50.0, 49.0) / 255.0;
     vec3 ro = eye.xyz;
     vec3 rd = normalize(forward.xyz + eye.w * (ndc.x * right.w * right.xyz + ndc.y * up.xyz));
     vec3 key = normalize(up.xyz * 0.25 + vec3(0.0, 0.75, 0.0) - right.xyz * 0.5 - forward.xyz * 0.5);
@@ -219,8 +262,12 @@ void main() {
         vec2 edge = 1.0 - smoothstep(0.8, 1.0, abs(ndc));
         dark *= edge.x * edge.y;
         float noise = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) - 0.5;
-        color *= 1.0 - dark * vec3(0.62, 0.65, 0.68);
-        color += noise * min(dark * 40.0, 1.0) / 255.0;
+        // A pool of light on the floor, for the shadow to show in.
+        float reach = whole.w + 0.4;
+        vec2 fade = 1.0 - smoothstep(0.35, 1.0, abs(ndc));
+        float pool = (1.0 - smoothstep(whole.y / reach, 1.0, length(g - whole.xyz) / reach)) * fade.x * fade.y;
+        color = color * (1.0 + 0.7 * pool) * (1.0 - dark * 0.85);
+        color += noise * min((dark + pool) * 40.0, 1.0) / 255.0;
     }
 
     vec3 oc = ro - whole.xyz;
@@ -247,9 +294,9 @@ void main() {
     if (coverage > 0.0) {
         float grain = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
         vec3 surface = shade(ro + rd * nearestT, rd, key, pixel * nearestT) + grain * 0.014;
-        // A light edge around whatever is in front, or dark limbs vanish against a dark body.
+        // A darker edge around whatever is in front, or limbs vanish against the body.
         float edge = (1.0 - smoothstep(1.6, 3.4, grazed)) * smoothstep(0.015, 0.04, nearestT - grazedT);
-        color = mix(color, mix(surface, vec3(0.66, 0.655, 0.64), edge * 0.8), coverage);
+        color = mix(color, mix(surface, vec3(0.33, 0.28, 0.23), edge * 0.75), coverage);
     }
     fragment = vec4(color, 1.0);
 }`;
