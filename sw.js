@@ -1,5 +1,5 @@
 // Keeps a copy of the app so it opens without a connection. The network comes first, so updates show at once.
-const CACHE = "ablab-1";
+const CACHE = "ablab-2";
 const FILES = [
   "./", "style.css", "app.js", "workouts.js", "clock.js", "cues.js", "manifest.webmanifest",
   "figure/math.js", "figure/skeleton.js", "figure/motions.js", "figure/shader.js", "figure/figure.js",

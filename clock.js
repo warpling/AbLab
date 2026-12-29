@@ -1,7 +1,8 @@
 /**
  * The workout as a timeline. Knows nothing about real time, sound or the page.
  * An exercise without seconds has no end: it waits for skipForward.
- * Cues are { type: "began", segment }, { type: "tick", count, kind }, { type: "halfway", switchSides },
+ * Cues are { type: "began", segment }, { type: "tick", count, kind }, { type: "halfway", switchSides }
+ * (which comes at every switch if there are several),
  * { type: "tenLeft" } and { type: "finished" }.
  */
 export class SessionClock {
@@ -25,6 +26,10 @@ export class SessionClock {
     return [this.remaining, ...this.segments.slice(this.index + 1).map(s => s.duration)]
       .reduce((sum, seconds) => sum + (Number.isFinite(seconds) ? seconds : 0), 0);
   }
+  /** Whether anything still to come waits for skipForward. */
+  get isOpenEnded() { return this.segments.slice(this.index).some(s => s.duration === Infinity); }
+  /** How many times the sides have been switched so far. */
+  get switches() { return Math.floor(this.fraction * (Number(this.current?.exercise.switchesSides ?? 0) + 1)); }
   get next() { return this.segments.slice(this.index + 1).find(s => s.number !== this.current?.number)?.exercise; }
 
   /** Moves time forward, across several segments if needed, and returns what was passed in order. */
@@ -34,11 +39,14 @@ export class SessionClock {
     while (this.current) {
       const segment = this.current, from = this.elapsed, to = Math.min(from + left, segment.duration);
       const passed = mark => from < mark && mark <= to;
-      if (segment.kind === "work" && passed(segment.duration / 2)) {
-        cues.push({ type: "halfway", switchSides: Boolean(segment.exercise.switchesSides) });
+      if (segment.kind === "work" && segment.duration < Infinity) {
+        const switches = Number(segment.exercise.switchesSides ?? 0), parts = Math.max(1, switches) + 1;
+        for (let i = 1; i < parts; i++) {
+          if (passed(segment.duration * i / parts)) cues.push({ type: "halfway", switchSides: switches > 0 });
+        }
+        // Left out where it would come right after the last switch or the halfway mark.
+        if (segment.duration / parts >= 14 && passed(segment.duration - 10)) cues.push({ type: "tenLeft" });
       }
-      // Too close to the halfway mark in shorter ones.
-      if (segment.kind === "work" && segment.duration > 25 && passed(segment.duration - 10)) cues.push({ type: "tenLeft" });
       for (const count of [3, 2, 1]) {
         if (passed(segment.duration - count)) cues.push({ type: "tick", count, kind: segment.kind });
       }

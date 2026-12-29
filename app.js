@@ -1,4 +1,4 @@
-import { workouts } from "./workouts.js";
+import { workouts as written } from "./workouts.js";
 import { motions } from "./figure/motions.js";
 import { Figure } from "./figure/figure.js";
 import { SessionClock, clockText } from "./clock.js";
@@ -13,8 +13,17 @@ const figure = new Figure();
 const cues = new CuePlayer();
 const motionFor = exercise => figure.isSupported ? motions[exercise.motion] : undefined;
 
+// A line of text between exercises is a heading for the ones after it.
+const workouts = written.map(workout => {
+  let heading;
+  return { ...workout, exercises: workout.exercises.flatMap(item => {
+    if (typeof item === "string") { heading = item; return []; }
+    return [{ ...item, heading }];
+  }) };
+});
+
 const amountOf = exercise => exercise.seconds ? clockText(exercise.seconds) : exercise.goal;
-const notesOf = ({ notes, added }) => added ? `${notes} [${added}]` : notes;
+const notesOf = ({ notes, added }) => [notes, added && `[${added}]`].filter(Boolean).join(" ");
 
 const fillStrip = (strip, exercises) => strip.replaceChildren(...exercises.map(exercise => {
   const block = document.createElement("i");
@@ -64,22 +73,64 @@ sheet.addEventListener("close", () => cues.hush());
 // The home screen: a block per workout
 
 const home = $("#home"), overview = $("#overview");
-const lengthOf = ({ exercises, rounds = 1 }) =>
-  `${clockText(exercises.reduce((sum, e) => sum + (e.seconds ?? 0), 0) * rounds)}${exercises.some(e => !e.seconds) ? "+" : ""}`;
+const lengthOf = ({ exercises, rounds = 1 }) => {
+  const seconds = exercises.reduce((sum, e) => sum + (e.seconds ?? 0), 0) * rounds;
+  return seconds ? `${clockText(seconds)}${exercises.some(e => !e.seconds) ? "+" : ""}` : "Reps";
+};
 
-// Three have a place in the composition. Any more go in full-width blocks below it.
-const PLACES = ["first", "second", "third"];
+// The composition: two panels on six columns, taking turns. A block is [column, row, width, height].
+const PANELS = [
+  {
+    places: [[1, 1, 4, 3], [1, 4, 3, 2], [4, 4, 3, 3], [1, 7, 2, 2], [3, 7, 3, 2], [2, 9, 5, 2], [1, 11, 4, 2], [3, 13, 4, 2]],
+    fillers: [
+      [5, 1, 2, 2, "cream"], [5, 3, 2, 1, "ink"], [1, 6, 3, 1, "grey"], [6, 7, 1, 2, "cream"],
+      [1, 9, 1, 2, "ink"], [5, 11, 2, 1, "cream"], [5, 12, 2, 1, "grey"], [1, 13, 2, 2, "cream"],
+    ],
+  },
+  {
+    places: [[3, 1, 4, 2], [1, 3, 3, 3], [4, 3, 3, 2], [1, 6, 2, 2], [4, 6, 3, 2], [1, 8, 5, 3], [2, 11, 4, 2], [1, 13, 4, 2]],
+    fillers: [
+      [1, 1, 2, 1, "ink"], [1, 2, 2, 1, "grey"], [4, 5, 3, 1, "cream"], [3, 6, 1, 2, "ink"],
+      [6, 8, 1, 3, "cream"], [1, 11, 1, 2, "ink"], [6, 11, 1, 2, "grey"], [5, 13, 2, 2, "cream"],
+    ],
+  },
+];
+const PER_PANEL = 8, PANEL_ROWS = 14;
+const place = (element, [column, row, width, height], panel) => {
+  for (const [name, value] of Object.entries({ column, row, width, height, panel, side: panel % 2, pair: Math.floor(panel / 2) })) {
+    element.style.setProperty(`--${name}`, value);
+  }
+};
+/** The most letters on one line when the name is on two lines, to size it by. */
+const longestHalf = name => {
+  const words = name.split(" ");
+  if (words.length === 1) return name.length;
+  return Math.min(...words.slice(1).map((_, i) => Math.max(words.slice(0, i + 1).join(" ").length, words.slice(i + 1).join(" ").length)));
+};
 workouts.forEach((workout, i) => {
   const block = document.createElement("a");
   block.href = `#${workout.id}`;
-  if (PLACES[i]) block.style.gridArea = PLACES[i]; else block.style.gridColumn = "1 / -1";
+  const panel = Math.floor(i / PER_PANEL);
+  place(block, PANELS[panel % 2].places[i % PER_PANEL], panel);
+  block.style.setProperty("--letters", Math.max(workout.name.length, 5));
+  block.style.setProperty("--half", Math.max(longestHalf(workout.name), 5));
   block.style.background = workout.color;
   block.innerHTML = "<strong></strong><span></span>";
   block.firstElementChild.textContent = workout.name;
   block.lastElementChild.textContent = lengthOf(workout);
   workout.block = block;
-  $("i", home).before(block);
+  home.append(block);
 });
+for (let panel = 0; panel * PER_PANEL < workouts.length; panel++) {
+  const { places, fillers } = PANELS[panel % 2], used = places.slice(0, workouts.length - panel * PER_PANEL), lastRow = Math.max(...used.map(([, row, , height]) => row + height));
+  for (const filler of fillers.filter(([, row, , height]) => row + height <= lastRow)) {
+    const block = document.createElement("i");
+    block.className = filler[4];
+    place(block, filler, panel);
+    home.append(block);
+  }
+}
+home.style.setProperty("--rows", PANEL_ROWS);
 
 /** Changes the page while the workout's block turns into its card, or back. */
 const morph = async (workout, change) => {
@@ -99,7 +150,7 @@ const morph = async (workout, change) => {
 
 // The list of exercises in one workout
 
-let workout = null, rows = [];
+let workout = null, rows = [], homeScroll = 0;
 
 const showInList = () => {
   const open = rows.find(row => row.item.classList.contains("open"));
@@ -146,10 +197,11 @@ const makeRow = (exercise, index) => {
 };
 
 const showWorkout = chosen => {
+  if (chosen && !home.hidden) homeScroll = scrollY;
   home.hidden = Boolean(chosen);
   overview.hidden = !chosen;
   document.title = chosen ? `${chosen.name} | AbLab` : "AbLab";
-  scrollTo(0, 0);
+  scrollTo(0, chosen ? 0 : homeScroll);
   if (chosen && chosen !== workout) {
     const { exercises, rounds = 1 } = chosen;
     workout = chosen;
@@ -159,7 +211,14 @@ const showWorkout = chosen => {
     fillStrip($(".card .strip"), exercises);
     setText($(".totals").firstElementChild, lengthOf(chosen));
     setText($(".totals").lastElementChild, count(exercises.length) + (rounds > 1 ? ` x ${rounds} rounds` : ""));
-    $("#exercises").replaceChildren(...exercises.map(makeRow));
+    $("#exercises").replaceChildren(...exercises.flatMap((exercise, i) => {
+      const row = makeRow(exercise, i);
+      if (!exercise.heading || exercise.heading === exercises[i - 1]?.heading) return [row];
+      const heading = document.createElement("li");
+      heading.className = "heading";
+      heading.textContent = exercise.heading;
+      return [heading, row];
+    }));
   }
   if (chosen) showInList(); else figure.isPlaying = false;
 };
@@ -374,7 +433,7 @@ function layOut(isAnimated) {
   };
   for (const { name, body, count } of screens) {
     count.style.setProperty("--shrink", 1);
-    if (count.scrollWidth > count.clientWidth) count.style.setProperty("--shrink", Math.max(0.2, count.clientWidth / count.scrollWidth - 0.005));
+    if (count.scrollWidth > count.clientWidth) count.style.setProperty("--shrink", Math.max(0.2, count.clientWidth / count.scrollWidth * 0.98));
     // The name is as large as fits on two lines without pushing anything out.
     const about = name.parentElement, fits = size => {
       name.style.setProperty("--size", `${size}px`);
@@ -427,8 +486,8 @@ function render() {
 
   const { fraction } = clock, isWorking = segment.kind === "work";
   const isUntimed = !segment.exercise.seconds, waits = isWorking && isUntimed;
-  const time = waits ? segment.exercise.goal : clockText(Math.ceil(clock.remaining)), total = clockText(Math.ceil(clock.totalRemaining));
-  const side = segment.exercise.switchesSides ? (fraction < 0.5 ? "First side" : "Second side") : "Go";
+  const time = waits ? segment.exercise.goal : clockText(Math.ceil(clock.remaining)), total = clock.isOpenEnded ? "" : clockText(Math.ceil(clock.totalRemaining));
+  const side = segment.exercise.switchesSides ? (clock.switches % 2 ? "Second side" : "First side") : "Go";
   const state = isPaused ? "Paused" : isWorking ? side : "Get ready";
   session.style.setProperty("--fraction", fraction);
   for (const screen of screens) {
