@@ -99,3 +99,19 @@ if (root.classList.contains("locked")) {
     panel.addEventListener("submit", event => { event.preventDefault(); sequence = ""; showNewCode(); });
   }
 } else screen.remove();
+
+// Holding the name on the home screen brings the lock screen back. The browser stays unlocked.
+const title = document.querySelector("#home h1");
+let holding = 0;
+title.addEventListener("pointerdown", event => {
+  if (event.button !== 0) return;
+  clearTimeout(holding);
+  holding = setTimeout(async () => {
+    try { sessionStorage.setItem("encore", "1"); } catch { return; }
+    root.style.background = "#000";
+    await document.body.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: "forwards" }).finished;
+    location.reload();
+  }, 1200);
+});
+for (const type of ["pointerup", "pointercancel", "pointerleave"]) title.addEventListener(type, () => clearTimeout(holding));
+title.addEventListener("contextmenu", event => event.preventDefault());
