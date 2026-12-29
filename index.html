@@ -13,6 +13,9 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="style.css">
+<script src="lock/passcode.js"></script>
+<script src="lock/early.js"></script>
+<script type="module" src="lock/lock.js"></script>
 <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -27,6 +30,11 @@
   <symbol id="settings" viewBox="0 0 24 24"><path d="M3 7h8m6 0h4M3 17h3m6 0h9" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"/><circle cx="14" cy="7" r="3" fill="none" stroke="currentColor" stroke-width="2.600"/><circle cx="9" cy="17" r="3" fill="none" stroke="currentColor" stroke-width="2.600"/></symbol>
   <symbol id="left" viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
+
+<section id="lock" aria-label="Locked">
+  <canvas></canvas>
+  <form hidden><p></p><output></output><button>Start over</button></form>
+</section>
 
 <main id="home">
   <h1>AbLab</h1>
