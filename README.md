@@ -2,7 +2,7 @@
 
 A timer for strength workouts. It runs in the browser, works offline once opened, and can be added to a phone's Home Screen.
 
-**Live page:** https://warpling.github.io/strength/
+**Live page:** https://warpling.github.io/AbLab/
 
 ## Change something
 
@@ -17,7 +17,7 @@ If a change breaks the page, undo that commit and it goes back to how it was.
 
 The site opens when the pecs and abs on the lock screen are pressed in the right order. Whatever was pressed before doesn't matter.
 
-1. Open https://warpling.github.io/strength/#new-code and press the new sequence.
+1. Open https://warpling.github.io/AbLab/#new-code and press the new sequence.
 2. Copy the line it shows.
 3. Replace the `window.passcode` line in [`lock/passcode.js`](lock/passcode.js) with it and commit.
 
